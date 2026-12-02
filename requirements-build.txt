@@ -1,2 +1,4 @@
 -r requirements.txt
+# Independent PDF contract checks (not imported by the packaged app).
+pypdf>=5.0.0
 pyinstaller>=6.0.0,<7.0

@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Sequence
 
 from PIL import Image
-from pypdf import PdfReader, PdfWriter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -27,14 +26,14 @@ def create_combined_pdf(
         prefix=f".{output_path.stem}-", suffix=".tmp.pdf", dir=output_path.parent
     )
     os.close(pdf_fd)
-    final_fd, final_name = tempfile.mkstemp(
-        prefix=f".{output_path.stem}-final-", suffix=".tmp.pdf", dir=output_path.parent
-    )
-    os.close(final_fd)
-    reportlab_path, final_path = Path(pdf_name), Path(final_name)
+    final_path = Path(pdf_name)
     try:
-        pdf = canvas.Canvas(str(reportlab_path), pageCompression=1)
+        pdf = canvas.Canvas(str(final_path), pageCompression=1)
         pdf.setTitle(output_path.stem)
+        # ReportLab exposes PageLayout on its catalog, not directly on Canvas.
+        # setCatalogEntry would turn a plain "/SinglePage" into a PDF string.
+        pdf._doc.Catalog.setPageLayout("SinglePage")
+        pdf.setCatalogEntry("OpenAction", pdf.bookmarkPage("initial-page", fit="Fit"))
         for png_path in png_paths:
             with Image.open(png_path) as image:
                 pixel_width, pixel_height = image.size
@@ -60,21 +59,10 @@ def create_combined_pdf(
                 pdf.showPage()
         pdf.save()
 
-        reader = PdfReader(str(reportlab_path))
-        writer = PdfWriter()
-        try:
-            writer.append(reader)
-        finally:
-            reader.close()
-        writer.set_page_layout("/SinglePage")
-        writer.open_destination = writer.pages[0]
-        with final_path.open("wb") as stream:
-            writer.write(stream)
         if overwrite:
             final_path.replace(output_path)
         else:
             publish_no_overwrite(final_path, output_path)
         return output_path
     finally:
-        reportlab_path.unlink(missing_ok=True)
         final_path.unlink(missing_ok=True)

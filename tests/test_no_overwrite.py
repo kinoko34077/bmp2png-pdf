@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from pypdf import PdfReader
+from pypdf.generic import NameObject
 
 import image_processing
 import pdf_export
@@ -40,6 +41,49 @@ class NoOverwritePublicationTests(unittest.TestCase):
             [self.png_path], self.pdf_path, overwrite=False
         )
         self.assertEqual(len(PdfReader(self.pdf_path).pages), 1)
+        self.assert_no_temporary_files()
+
+    def test_pdf_one_pass_preserves_pages_pixels_and_open_view(self):
+        paths = []
+        cases = [
+            ("RGB", (9, 7), (12, 45, 89), (120, 144)),
+            ("RGBA", (6, 4), (10, 20, 30, 200), (192, 96)),
+            ("RGB", (5, 8), (222, 111, 55), None),
+        ]
+        for i, (mode, size, color, dpi) in enumerate(cases):
+            path = self.root / f"page-{i}.png"
+            options = {"dpi": dpi} if dpi else {}
+            Image.new(mode, size, color).save(path, **options)
+            paths.append(path)
+        with patch("pdf_export.tempfile.mkstemp", wraps=tempfile.mkstemp) as create_temp:
+            pdf_export.create_combined_pdf(paths, self.pdf_path, overwrite=False)
+            self.assertEqual(create_temp.call_count, 1)
+        with PdfReader(self.pdf_path) as reader:
+            self.assertEqual(len(reader.pages), len(paths))
+            self.assertIsInstance(reader.page_layout, NameObject)
+            self.assertEqual(reader.page_layout, "/SinglePage")
+            self.assertEqual(reader.open_destination.typ, "/Fit")
+            self.assertEqual(reader.get_destination_page_number(reader.open_destination), 0)
+            for page, path in zip(reader.pages, paths):
+                with Image.open(path) as original:
+                    dx, dy = original.info.get("dpi", (96, 96))
+                    self.assertAlmostEqual(float(page.mediabox.width), original.width * 72 / dx, places=4)
+                    self.assertAlmostEqual(float(page.mediabox.height), original.height * 72 / dy, places=4)
+                    images = list(page.images)
+                    self.assertEqual(len(images), 1)
+                    actual = images[0].image
+                    self.assertEqual(actual.mode, original.mode)
+                    self.assertEqual(actual.size, original.size)
+                    self.assertEqual(actual.tobytes(), original.tobytes())
+        self.assert_no_temporary_files()
+
+    def test_failed_pdf_generation_keeps_previous_output_and_cleans_temp(self):
+        self.pdf_path.write_bytes(b"existing")
+        with self.assertRaises(FileNotFoundError):
+            pdf_export.create_combined_pdf(
+                [self.input_path, self.root / "missing.png"], self.pdf_path
+            )
+        self.assertEqual(self.pdf_path.read_bytes(), b"existing")
         self.assert_no_temporary_files()
 
     def test_existing_png_and_pdf_are_never_replaced(self):
