@@ -37,8 +37,8 @@ BMPとPNGを可逆圧縮PNGに変換するWindowsデスクトップアプリで�
 
 ## 技術構成と配布
 
-- Python 3.12、Tkinter、tkinterdnd2、Pillow、ReportLab、pypdfを使用します。
-- PDFライブラリ比較ではimg2pdfが高速・小容量でしたが、追加依存が約20.9MiBとなるため、配布物を軽く保つ目的でReportLab+pypdfを採用します。
+- Python 3.12、Tkinter、tkinterdnd2、Pillow、ReportLabを使用します。pypdfは生成したPDFの独立検証用（開発・ビルドテストのみ）です。
+- PDFライブラリ比較ではimg2pdfが高速・小容量でしたが、追加依存が約20.9MiBとなるためReportLabを使用します。初期表示はReportLabのページbookmarkとカタログで生成時に指定し、完成済みPDFを再読込・再書出ししません。PDF用の一時ファイルは1個とし、従来の非上書き確定・失敗時のcleanupを維持します。
 - PyInstaller one-folder形式でWindows x64向けのポータブルフォルダーを作ります。`bmp2png_pdf.exe` と `_internal` フォルダーを一緒に配布し、インストーラーは使いません。アプリ利用者に管理者権限、Python、ネット接続は不要です。
 - ビルド側はPython 3.12とネット接続を使って依存ライブラリを取得します。Cコンパイラーは不要です。UPX圧縮は無効にし、ローカルビルドとGitHub Actionsの両方で同じPyInstaller specを使います。
 - ライセンスは未選択です。GitHub Releaseやバイナリ公開はdevflowの公開ゲートに従い別途行います。
